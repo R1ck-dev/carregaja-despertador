@@ -1,0 +1,34 @@
+# Mantém o CarregaJA acordado no Render (que dorme após 15 min sem visitas)
+# e o banco no Supabase (que pausa após uma semana sem uso).
+#
+# O agendamento do GitHub pode atrasar ou pular execuções. Por isso cada
+# execução bate a cada 4 minutos por cerca de 28 minutos, e uma nova começa
+# a cada 15: sempre há uma no ar, mesmo se outra atrasar.
+name: Despertador
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+jobs:
+  bater:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Bater no site
+        run: |
+          # Login com um e-mail que não existe: lê a tabela de usuários
+          # (mantém o banco ativo), não grava nada e responde 401.
+          ok=0
+          for i in 1 2 3 4 5 6 7 8; do
+            codigo=$(curl -s -o /dev/null -w "%{http_code}" --max-time 120 \
+              -X POST https://carregaja.onrender.com/autenticacao \
+              -H "Content-Type: application/json" \
+              -d '{"email":"despertador@carregaja.test","senha":"x"}' || true)
+            echo "$(date -u +%H:%M:%S) UTC: HTTP $codigo"
+            [ "$codigo" = "401" ] && ok=1
+            [ "$i" -lt 8 ] && sleep 240
+          done
+          # Só falha (e o GitHub avisa por e-mail) se nenhuma batida deu certo
+          [ "$ok" = "1" ]
